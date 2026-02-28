@@ -4,11 +4,20 @@ import ca.yorku.eecs3214.dict.model.Database;
 import ca.yorku.eecs3214.dict.model.Definition;
 import ca.yorku.eecs3214.dict.model.MatchingStrategy;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.Socket;
+import java.net.UnknownHostException;
 import java.util.*;
 
 public class DictionaryConnection {
 
     private static final int DEFAULT_PORT = 2628;
+    private Socket dictSocket;
+    private PrintWriter out;
+    private BufferedReader in;
 
     /**
      * Establishes a new connection with a DICT server using an explicit host and port number, and handles initial
@@ -22,6 +31,38 @@ public class DictionaryConnection {
     public DictionaryConnection(String host, int port) throws DictConnectionException {
 
         // TODO Add your code here
+        try {
+            dictSocket = new Socket(host, port);
+            out = new PrintWriter(dictSocket.getOutputStream(), true);
+            in = new BufferedReader(new InputStreamReader(dictSocket.getInputStream()));
+
+            Status status = Status.readStatus(in);
+            System.out.println("DICT welcome: " + status.getStatusCode() + " " + status.getDetails());
+            if (status.getStatusType() != Status.COMPLETION_REPLY) {
+                throw new DictConnectionException(
+                        "Unexpected welcome from " + host + ":" + port + " -> "
+                                + status.getStatusCode() + " " + status.getDetails()
+                );
+            }
+        } catch (IOException e) {
+            if (dictSocket != null) {
+                try {
+                    dictSocket.close();
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+            }
+            throw new DictConnectionException("Unable to connect to the server", e);
+        } catch (DictConnectionException e) {
+            if (dictSocket != null) {
+                try {
+                    dictSocket.close();
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+            }
+            throw e;
+        }
     }
 
     /**
