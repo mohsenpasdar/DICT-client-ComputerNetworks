@@ -198,6 +198,52 @@ public class DictionaryConnection {
         Set<MatchingStrategy> set = new LinkedHashSet<>();
 
         // TODO Add your code here
+        if (out == null || in == null || dictSocket == null || dictSocket.isClosed()) {
+            throw new DictConnectionException("Connection is closed");
+        }
+
+        out.println("SHOW STRAT");
+
+        Status s1 = Status.readStatus(in);
+        System.out.println("DICT show strat: " + s1.getStatusCode() + " " + s1.getDetails());
+
+        if (s1.getStatusType() == Status.PERMANENT_NEGATIVE_REPLY) {
+            return set;
+        }
+
+        if (s1.getStatusType() != Status.PRELIMINARY_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected response to SHOW STRAT -> "
+                    + s1.getStatusCode() + " " + s1.getDetails()
+            );
+        }
+
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.equals(".")) {
+                    break;
+                } else {
+                    List<String> atoms = DictStringParser.splitAtoms(line);
+                    if (atoms.size() >= 2) {
+                        String name = atoms.get(0);
+                        String description = atoms.get(1);
+                        set.add(new MatchingStrategy(name, description));
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new DictConnectionException("Error while reading from the server", e);
+        }
+
+        Status s2 = Status.readStatus(in);
+        System.out.println("DICT show strat end: " + s2.getStatusCode() + " " + s2.getDetails());
+        if (s2.getStatusType() != Status.COMPLETION_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected end of SHOW STRAT: "
+                    + s2.getStatusCode() + " " + s2.getDetails()
+            );
+        }
 
         return set;
     }
@@ -218,6 +264,72 @@ public class DictionaryConnection {
         Set<String> set = new LinkedHashSet<>();
 
         // TODO Add your code here
+        if (pattern == null || strategy == null || database == null) {
+            throw new IllegalArgumentException("Pattern, strategy, and database cannot be null");
+        }
+
+        if (out == null || in == null || dictSocket == null || dictSocket.isClosed()) {
+            throw new DictConnectionException("Connection is closed");
+        }
+
+        String safePattern = pattern.trim()
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"");
+
+        if (safePattern.isEmpty()) {
+            return set;
+        }
+
+        out.println("MATCH " + database.getName() + " " + strategy.getName() + " \"" + safePattern + "\"");
+
+        Status s1 = Status.readStatus(in);
+        System.out.println("DICT match: " + s1.getStatusCode() + " " + s1.getDetails());
+
+        if (s1.getStatusCode() == 550) {
+            throw new DictConnectionException("Database not supported: " + database.getName());
+        }
+
+        if (s1.getStatusCode() == 551) {
+            throw new DictConnectionException("Strategy not supported: " + strategy.getName());
+        }
+
+        if (s1.getStatusCode() == 552) {
+            // No match
+            return set;
+        }
+
+        if (s1.getStatusCode() != 152) {
+            throw new DictConnectionException(
+                "Unexpected response to MATCH -> "
+                    + s1.getStatusCode() + " " + s1.getDetails()
+            );
+        }
+
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.equals(".")) {
+                    break;
+                } else {
+                    List<String> atoms = DictStringParser.splitAtoms(line);
+                    if (atoms.size() >= 2) {
+                        String word = atoms.get(1);
+                        set.add(word);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new DictConnectionException("Error while reading from the server", e);
+        }
+
+        Status s2 = Status.readStatus(in);
+        System.out.println("DICT match end: " + s2.getStatusCode() + " " + s2.getDetails());
+        if (s2.getStatusType() != Status.COMPLETION_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected end of MATCH: "
+                    + s2.getStatusCode() + " " + s2.getDetails()
+            );
+        }
 
         return set;
     }
