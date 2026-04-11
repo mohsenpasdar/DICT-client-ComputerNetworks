@@ -84,9 +84,45 @@ public class DictionaryConnection {
     public synchronized void close() {
 
         // TODO Add your code here
-    }
+        try {
+            if (out != null) {
+                out.println("QUIT");
+            }
 
-    /**
+            if (in != null) {
+                Status status = Status.readStatus(in);
+                System.out.println("DICT quit: " + status.getStatusCode() + " " + status.getDetails());
+            }
+        } catch (Exception ignored) {
+            // Ignore
+
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
+                }
+            } catch (IOException ignored) {
+                // Ignore
+            }
+
+            if (out != null) {
+                out.close();
+            }
+
+            try {
+                if (dictSocket != null) {
+                    dictSocket.close();
+                }
+            } catch (IOException ignored) {
+                // Ignore
+            }
+
+            in = null;
+            out = null;
+            dictSocket = null;
+        }
+    }
+        /**
      * Requests and retrieves a map of database name to an equivalent database object for all valid databases used in
      * the server.
      *
