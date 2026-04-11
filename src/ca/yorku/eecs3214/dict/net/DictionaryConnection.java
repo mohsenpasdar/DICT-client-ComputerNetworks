@@ -37,7 +37,7 @@ public class DictionaryConnection {
 
             Status status = Status.readStatus(in);
             System.out.println("DICT welcome: " + status.getStatusCode() + " " + status.getDetails());
-            if (status.getStatusType() != Status.COMPLETION_REPLY) {
+            if (status.getStatusCode() != 220) {
                 throw new DictConnectionException(
                         "Unexpected welcome from " + host + ":" + port + " -> "
                                 + status.getStatusCode() + " " + status.getDetails()
@@ -162,8 +162,8 @@ public class DictionaryConnection {
                 } else {
                     List<String> atoms = DictStringParser.splitAtoms(line);
                     if (atoms.size() >= 2) {
-                        String name = atoms.get(0);
-                        String description = atoms.get(1);
+                        String name = atoms.getFirst();
+                        String description = String.join(" ", atoms.subList(1, atoms.size()));
                         databaseMap.put(name, new Database(name, description));
                     }
                 }
@@ -226,8 +226,8 @@ public class DictionaryConnection {
                 } else {
                     List<String> atoms = DictStringParser.splitAtoms(line);
                     if (atoms.size() >= 2) {
-                        String name = atoms.get(0);
-                        String description = atoms.get(1);
+                        String name = atoms.getFirst();
+                        String description = String.join(" ", atoms.subList(1, atoms.size()));
                         set.add(new MatchingStrategy(name, description));
                     }
                 }
@@ -393,7 +393,7 @@ public class DictionaryConnection {
                 throw new DictConnectionException("Malformed 151 response: " + next.getDetails());
             }
 
-            Definition definition = new Definition(atoms.get(0), atoms.get(2));
+            Definition definition = new Definition(atoms.get(0), atoms.get(1));
 
             StringBuilder definitionBody = new StringBuilder();
             try {
