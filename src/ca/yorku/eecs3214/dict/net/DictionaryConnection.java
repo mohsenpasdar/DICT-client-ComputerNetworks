@@ -349,8 +349,88 @@ public class DictionaryConnection {
         Collection<Definition> set = new ArrayList<>();
 
         // TODO Add your code here
+        if (word == null || database == null) {
+            throw new IllegalArgumentException("Word and database cannot be null");
+        }
+
+        if (out == null || in == null || dictSocket == null || dictSocket.isClosed()) {
+            throw new DictConnectionException("Connection is closed");
+        }
+
+        String safeWord = word.trim()
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"");
+
+        if (safeWord.isEmpty()) {
+            return set;
+        }
+
+        out.println("DEFINE " + database.getName() + " \"" + safeWord + "\"");
+
+        Status s1 = Status.readStatus(in);
+        System.out.println("DICT define: " + s1.getStatusCode() + " " + s1.getDetails());
+
+        if (s1.getStatusCode() == 550) {
+            throw new DictConnectionException("Database not supported: " + database.getName());
+        }
+
+        if (s1.getStatusCode() == 552) {
+            // No definition
+            return set;
+        }
+
+        if (s1.getStatusType() != Status.PRELIMINARY_REPLY)  {
+            throw new DictConnectionException(
+                "Unexpected response to DEFINE -> "
+                    + s1.getStatusCode() + " " + s1.getDetails()
+            );
+        }
+
+        Status next = Status.readStatus(in);
+        while (next.getStatusCode() == 151) {
+            List<String> atoms = DictStringParser.splitAtoms(next.getDetails());
+            if (atoms.size() < 2) {
+                throw new DictConnectionException("Malformed 151 response: " + next.getDetails());
+            }
+
+            Definition definition = new Definition(atoms.get(0), atoms.get(2));
+
+            StringBuilder definitionBody = new StringBuilder();
+            try {
+                String line;
+                boolean reachedTerminator = false;
+                while ((line = in.readLine()) != null) {
+                    if (line.equals(".")) {
+                        reachedTerminator = true;
+                        break;
+                    }
+                    if (!definitionBody.isEmpty()) {
+                        definitionBody.append('\n');
+                    }
+                    definitionBody.append(line);
+                }
+
+                if (!reachedTerminator) {
+                    throw new DictConnectionException("Definition block terminated unexpectedly");
+                }
+            } catch (IOException e) {
+                throw new DictConnectionException("Error while reading definition block", e);
+            }
+
+            definition.setDefinition(definitionBody.toString());
+            set.add(definition);
+
+            next = Status.readStatus(in);
+        }
+
+        System.out.println("DICT define end: " + next.getStatusCode() + " " + next.getDetails());
+        if (next.getStatusType() != Status.COMPLETION_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected end of DEFINE: "
+                    + next.getStatusCode() + " " + next.getDetails()
+            );
+        }
 
         return set;
     }
-
 }
