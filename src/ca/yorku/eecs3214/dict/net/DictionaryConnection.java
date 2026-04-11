@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
-import java.net.UnknownHostException;
 import java.util.*;
 
 public class DictionaryConnection {
@@ -135,6 +134,52 @@ public class DictionaryConnection {
         Map<String, Database> databaseMap = new HashMap<>();
 
         // TODO Add your code here
+        if (out == null || in == null || dictSocket == null || dictSocket.isClosed()) {
+            throw new DictConnectionException("Connection is closed");
+        }
+
+        out.println("SHOW DB");
+
+        Status s1 = Status.readStatus(in);
+        System.out.println("DICT show db: " + s1.getStatusCode() + " " + s1.getDetails());
+
+        if (s1.getStatusType() == Status.PERMANENT_NEGATIVE_REPLY) {
+            return databaseMap;
+        }
+
+        if (s1.getStatusType() != Status.PRELIMINARY_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected response to SHOW DB -> "
+                    + s1.getStatusCode() + " " + s1.getDetails()
+            );
+        }
+
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.equals(".")) {
+                    break;
+                } else {
+                    List<String> atoms = DictStringParser.splitAtoms(line);
+                    if (atoms.size() >= 2) {
+                        String name = atoms.get(0);
+                        String description = atoms.get(1);
+                        databaseMap.put(name, new Database(name, description));
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new DictConnectionException("Error while reading from the server", e);
+        }
+
+        Status s2 = Status.readStatus(in);
+        System.out.println("DICT show db end: " + s2.getStatusCode() + " " + s2.getDetails());
+        if (s2.getStatusType() != Status.COMPLETION_REPLY) {
+            throw new DictConnectionException(
+                "Unexpected end of SHOW DB: "
+                    + s2.getStatusCode() + " " + s2.getDetails()
+            );
+        }
 
         return databaseMap;
     }
